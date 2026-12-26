@@ -1,0 +1,207 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JARVIS | Guitar Note Converter</title>
+<script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.5/build/cjs/vexflow.js"></script>
+<style>
+:root {
+  --cyan:#00eaff;
+  --blue:#087dff;
+  --bg:#030b16;
+  --panel:rgba(5,25,43,.88);
+  --muted:#83a9bd;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;min-height:100vh;color:#d9faff;
+  font-family:Arial,sans-serif;
+  background:radial-gradient(ellipse at 50% 0%,#10314c 0%,#061522 45%,#020711 100%);
+}
+header{
+  padding:25px 7%;border-bottom:1px solid #00eaff44;
+  display:flex;justify-content:space-between;align-items:center;
+}
+.logo{color:var(--cyan);font-size:25px;letter-spacing:5px;font-weight:bold}
+.status{color:#6dffb1;font-size:11px;letter-spacing:2px}
+main{max-width:1050px;margin:45px auto;padding:0 20px}
+h1{font-size:clamp(27px,5vw,46px);letter-spacing:3px;color:white}
+h1 span{color:var(--cyan)}
+.subtitle{color:var(--muted);line-height:1.6}
+.panel{
+  background:var(--panel);border:1px solid #00dfff55;
+  border-radius:13px;padding:24px;margin-top:25px;
+  box-shadow:0 0 25px #00bfff12,inset 0 0 20px #00bfff08;
+}
+.section-title{color:var(--cyan);letter-spacing:2px;font-size:13px;margin-bottom:15px}
+input{
+  width:100%;background:#020c17;border:1px solid #087dff88;
+  color:#fff;padding:16px;border-radius:7px;font-size:17px;
+  outline:none;
+}
+input:focus{border-color:var(--cyan);box-shadow:0 0 12px #00eaff44}
+.hint{font-size:12px;color:var(--muted);line-height:1.7;margin-top:10px}
+button{
+  border:1px solid var(--cyan);background:#00dfff13;color:var(--cyan);
+  padding:13px 20px;border-radius:6px;cursor:pointer;
+  letter-spacing:1px;font-weight:bold;margin:12px 8px 0 0;
+}
+button:hover{background:#00dfff30;box-shadow:0 0 15px #00eaff55}
+#staff{background:#f7fbff;border-radius:8px;padding:15px;min-height:190px;overflow-x:auto}
+#staff svg{display:block}
+#notes{color:#c9faff;line-height:2;overflow-wrap:anywhere}
+.note{display:inline-block;border:1px solid #00dfff66;padding:5px 9px;margin:4px;border-radius:5px}
+footer{text-align:center;color:#55788b;font-size:11px;padding:35px}
+@media(max-width:600px){header{padding:20px}.panel{padding:16px}main{margin-top:25px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">J.A.R.V.I.S.</div>
+  <div class="status">● SYSTEM ONLINE</div>
+</header>
+
+<main>
+  <h1>GUITAR <span>→</span> STAFF</h1>
+  <p class="subtitle">Musical intelligence interface · Convert guitar string and fret positions into standard musical notation.</p>
+
+  <section class="panel">
+    <div class="section-title">01 / INPUT SEQUENCE</div>
+    <input id="sequence" value="1/2 1/3 1/5 2/0" placeholder="Example: 1/2 1/3 1/5 2/0">
+    <div class="hint">
+      Enter string/fret pairs separated by spaces.<br>
+      Example: 1/2 = first string, second fret. Use 1/0 for an open string.
+    </div>
+    <button onclick="convert()">CONVERT NOTES ↗</button>
+    <button onclick="clearAll()">CLEAR</button>
+  </section>
+
+  <section class="panel">
+    <div class="section-title">02 / STANDARD NOTATION · TREBLE CLEF</div>
+    <div id="staff">
+      <p style="color:#526b7c">Your musical notation will appear here.</p>
+    </div>
+    <div class="hint">Notes are displayed in sequence without assigned durations.</div>
+  </section>
+
+  <section class="panel">
+    <div class="section-title">03 / DETECTED PITCHES</div>
+    <div id="notes">Awaiting input...</div>
+  </section>
+
+  <section class="panel">
+    <div class="section-title">04 / COMPOSITION MEMORY</div>
+    <input id="saveName" placeholder="Composition name">
+    <button onclick="saveComposition()">SAVE COMPOSITION</button>
+    <div id="saved" class="hint"></div>
+  </section>
+</main>
+<footer>J.A.R.V.I.S. MUSIC SYSTEM · STANDARD TUNING E A D G B E</footer>
+
+<script>
+const { Vex } = VexFlow;
+const VF = Vex.Flow;
+
+// High-to-low string numbering: E4 B3 G3 D3 A2 E2
+const tuning = [64,59,55,50,45,40];
+const names = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const letters = ["c","d","e","f","g","a","b"];
+const letterIndex = {c:0,d:1,e:2,f:3,g:4,a:5,b:6};
+
+function pitchFor(string,fret){
+  const midi=tuning[string-1]+fret;
+  const octave=Math.floor(midi/12)-1;
+  const name=names[midi%12];
+  return {midi,name,octave,letter:name[0].toLowerCase(),sharp:name.includes("#")};
+}
+
+function convert(){
+  const raw=document.getElementById("sequence").value.trim();
+  if(!raw){alert("Enter some guitar positions first.");return;}
+  const tokens=raw.split(/\s+/);
+  const parsed=[];
+  for(const token of tokens){
+    const match=token.match(/^([1-6])\/(\d{1,2})$/);
+    if(!match){alert("Invalid position: "+token+". Use string/fret such as 1/2.");return;}
+    const string=Number(match[1]),fret=Number(match[2]);
+    if(fret>24){alert("Please use frets from 0 to 24.");return;}
+    parsed.push({...pitchFor(string,fret),string,fret});
+  }
+  renderStaff(parsed);
+  document.getElementById("notes").innerHTML=parsed.map(n=>
+    `<span class="note">${n.name}${n.octave} <small>(${n.string}/${n.fret})</small></span>`
+  ).join("");
+}
+
+function renderStaff(notes){
+  const target=document.getElementById("staff");
+  target.innerHTML="";
+  const width=Math.max(520,notes.length*75+100);
+  const renderer=new VF.Renderer(target,VF.Renderer.Backends.SVG);
+  renderer.resize(width,210);
+  const context=renderer.getContext();
+  context.setFillStyle("#102c40").setStrokeStyle("#102c40");
+
+  const stave=new VF.Stave(25,45,width-50);
+  stave.addClef("treble");
+  stave.setContext(context).draw();
+
+  const vfNotes=notes.map(n=>{
+    const key=n.letter+"/"+n.octave;
+    const note=new VF.StaveNote({clef:"treble",keys:[key],duration:"q"});
+    if(n.sharp) note.addModifier(new VF.Accidental("#"),0);
+    return note;
+  });
+
+  const voice=new VF.Voice({num_beats:Math.max(1,notes.length),beat_value:4});
+  voice.setMode(VF.Voice.Mode.SOFT);
+  voice.addTickables(vfNotes);
+  new VF.Formatter().joinVoices([voice]).format([voice],width-120);
+  voice.draw(context,stave);
+
+  // Hide stems and flags: this app displays pitch positions, not durations.
+  target.querySelectorAll(".vf-stem,.vf-flag").forEach(el=>el.remove());
+}
+
+function clearAll(){
+  document.getElementById("sequence").value="";
+  document.getElementById("staff").innerHTML='<p style="color:#526b7c">Your musical notation will appear here.</p>';
+  document.getElementById("notes").textContent="Awaiting input...";
+}
+
+function saveComposition(){
+  const name=document.getElementById("saveName").value.trim();
+  const sequence=document.getElementById("sequence").value.trim();
+  if(!name||!sequence){alert("Enter a name and a note sequence.");return;}
+  const saved=JSON.parse(localStorage.getItem("jarvisCompositions")||"[]");
+  saved.push({name,sequence});
+  localStorage.setItem("jarvisCompositions",JSON.stringify(saved));
+  showSaved();
+}
+function showSaved(){
+  const saved=JSON.parse(localStorage.getItem("jarvisCompositions")||"[]");
+  document.getElementById("saved").innerHTML=saved.length
+    ? saved.map((x,i)=>`<div>${i+1}. ${escapeHTML(x.name)} — <button onclick="loadComposition(${i})">LOAD</button> <button onclick="deleteComposition(${i})">DELETE</button></div>`).join("")
+    : "No saved compositions yet.";
+}
+function escapeHTML(s){
+  return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function loadComposition(i){
+  const saved=JSON.parse(localStorage.getItem("jarvisCompositions")||"[]");
+  document.getElementById("sequence").value=saved[i].sequence;
+  convert();
+}
+function deleteComposition(i){
+  const saved=JSON.parse(localStorage.getItem("jarvisCompositions")||"[]");
+  saved.splice(i,1);
+  localStorage.setItem("jarvisCompositions",JSON.stringify(saved));
+  showSaved();
+}
+showSaved();
+convert();
+</script>
+</body>
+</html>
