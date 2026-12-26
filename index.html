@@ -20,7 +20,6 @@
 }
 
 * {box-sizing:border-box}
-
 html {scroll-behavior:smooth}
 
 body {
@@ -678,7 +677,7 @@ footer {
   </div>
 
   <div class="hint">
-    TREBLE CLEF · STANDARD STAFF · NOTEHEADS WITHOUT DURATIONS
+    TREBLE CLEF · GUITAR WRITTEN PITCH (ONE OCTAVE ABOVE SOUND) · NOTEHEADS WITHOUT DURATIONS
   </div>
 
 </section>
@@ -818,30 +817,34 @@ function renderStaff(notes) {
 
   notes.forEach((note,index)=>{
     const x=left+index*spacing;
-    const y=noteY(note,bottomY);
 
-    // Ledger lines below staff
-    if(y>=bottomY+5) {
-      for(let ly=bottomY+10;ly<=y+1;ly+=10) {
-        svgElement("line",{
-          x1:x-13,y1:ly,
-          x2:x+13,y2:ly,
-          stroke:"#182f40",
-          "stroke-width":1.4
-        },svg);
-      }
+    // Guitar notation convention: write every note one octave above
+    // its sounding pitch. The pitch chips below continue to show the
+    // actual sounding pitch, so the two are easy to compare.
+    const writtenNote={...note,octave:note.octave+1};
+    const y=noteY(writtenNote,bottomY);
+    const topY=bottomY-40;
+
+    // Correctly positioned ledger lines below the treble staff.
+    // The first ledger line is middle C (C4), two diatonic steps
+    // below the bottom E4 line.
+    for(let ly=bottomY+10;ly<=y+0.1;ly+=10) {
+      svgElement("line",{
+        x1:x-13,y1:ly,
+        x2:x+13,y2:ly,
+        stroke:"#182f40",
+        "stroke-width":1.4
+      },svg);
     }
 
-    // Ledger lines above staff
-    if(y<=bottomY-55) {
-      for(let ly=bottomY-60;ly>=y-1;ly-=10) {
-        svgElement("line",{
-          x1:x-13,y1:ly,
-          x2:x+13,y2:ly,
-          stroke:"#182f40",
-          "stroke-width":1.4
-        },svg);
-      }
+    // Correctly positioned ledger lines above the treble staff.
+    for(let ly=topY-10;ly>=y-0.1;ly-=10) {
+      svgElement("line",{
+        x1:x-13,y1:ly,
+        x2:x+13,y2:ly,
+        stroke:"#182f40",
+        "stroke-width":1.4
+      },svg);
     }
 
     if(note.sharp) {
@@ -920,6 +923,7 @@ function convert() {
     chip.className="note";
     chip.textContent=
       note.name+note.octave+
+      " sounding · written "+note.name+(note.octave+1)+
       " ("+note.string+"/"+note.fret+")";
 
     $("notes").appendChild(chip);
